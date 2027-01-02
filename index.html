@@ -354,7 +354,7 @@ $("sendNote").textContent=CONFIG.emailKey
 async function emailEnquiry(){
   const reach=$("reach").value.trim();
   const data={access_key:CONFIG.emailKey,subject:`${$("type").value} from ${$("name").value}`,from_name:"Chocora website",
-    name:$("name").value,contact:reach,enquiry:$("type").value,boxes:$("qty").value||"Not given",message:$("msg").value.trim()||"Not given",botcheck:$("botcheck").checked};
+    name:$("name").value,contact:reach,enquiry:$("type").value,quantity:$("qty").value||"Not given",message:$("msg").value.trim()||"Not given",botcheck:$("botcheck").checked};
   if(/^\S+@\S+\.\S+$/.test(reach)) data.email=reach;   // lets the owner just press Reply
   try{
     const res=await fetch("https://api.web3forms.com/submit",{method:"POST",keepalive:true,
@@ -365,7 +365,7 @@ async function emailEnquiry(){
 $("form").onsubmit=async e=>{
   e.preventDefault();
   if($("send").disabled) return;
-  const t=`Hello!\nName: ${$("name").value}\nContact: ${$("reach").value}\nEnquiry: ${$("type").value}${$("qty").value?"\nBoxes: "+$("qty").value:""}${$("msg").value.trim()?"\nMessage: "+$("msg").value.trim():""}`;
+  const t=`Hello!\nName: ${$("name").value}\nContact: ${$("reach").value}\nEnquiry: ${$("type").value}${$("qty").value?"\nQuantity: "+$("qty").value:""}${$("msg").value.trim()?"\nMessage: "+$("msg").value.trim():""}`;
   $("text").textContent=t;
   $("wa").href=`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(t)}`;
   $("result").style.display="block";
