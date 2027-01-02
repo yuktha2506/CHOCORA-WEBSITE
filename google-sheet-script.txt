@@ -1,0 +1,46 @@
+// Chocora enquiries: every enquiry from the website becomes one new row in this sheet.
+// Paste all of this into Extensions > Apps Script inside your Google Sheet.
+
+const TAB = "Enquiries";
+const HEADINGS = ["Date and time", "Name", "Phone or email", "Enquiry type", "Quantity (boxes)", "Message"];
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);   // two customers at the same moment still get a row each
+    const d = JSON.parse(e.postData.contents);
+    if (d.botcheck) return reply(false);
+    if (!String(d.name || "").trim() || !String(d.contact || "").trim()) return reply(false);
+
+    const book = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = book.getSheetByName(TAB);
+    if (!sheet) sheet = book.insertSheet(TAB, 0);
+    if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, HEADINGS.length).setValues([HEADINGS]).setFontWeight("bold");
+      sheet.setFrozenRows(1);
+    }
+    const quantity = Number(d.quantity) > 0 ? Number(d.quantity) : "";
+    const row = [new Date(), text(d.name), text(d.contact), text(d.enquiry), quantity, text(d.message)];
+    const place = sheet.getRange(sheet.getLastRow() + 1, 1, 1, row.length);
+    place.setValues([row]);
+    place.getCell(1, 1).setNumberFormat("dd-mmm-yyyy hh:mm");
+    SpreadsheetApp.flush();
+    return reply(true);
+  } catch (error) {
+    console.error(error);
+    return reply(false);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// The leading ' keeps phone numbers exact and stops typed text from running as a formula
+function text(value) {
+  const t = String(value || "").trim().slice(0, 2000);
+  return t ? "'" + t : "";
+}
+
+function reply(success) {
+  return ContentService.createTextOutput(JSON.stringify({ success: success }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
