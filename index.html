@@ -269,7 +269,8 @@ const CONFIG = {
   whatsapp: "918807348798",   // country code + number, digits only, e.g. "91XXXXXXXXXX"
   instagram: "cho.co.ra",   // handle without @
   email: "chocora.chocolates1111@gmail.com",
-  emailKey: "694c7bd1-046e-4cf5-b616-cfe80cd2a03e"   // free access key from https://web3forms.com - enquiries are emailed to the address it was created with
+  emailKey: "694c7bd1-046e-4cf5-b616-cfe80cd2a03e",   // free access key from https://web3forms.com - enquiries are emailed to the address it was created with
+  sheetUrl: ""   // Google Sheet web app link ending in /exec (see google-sheet-script.txt) - every enquiry becomes a row
 };
 
 const dialog = document.querySelector("dialog");
@@ -346,21 +347,29 @@ if(CONFIG.instagram) $("igInfo").innerHTML=`Instagram: <a href="https://instagra
 else $("igInfo").textContent="Instagram: handle coming soon";
 if(CONFIG.email) $("mailInfo").innerHTML=`Email: <a href="mailto:${CONFIG.email}">${CONFIG.email}</a>`;
 
-$("sendNote").textContent=CONFIG.emailKey
-  ? "Your details are emailed to Chocora through Web3Forms, and WhatsApp opens with the same message."
+$("sendNote").textContent=CONFIG.emailKey||CONFIG.sheetUrl
+  ? `Your details are sent to Chocora${CONFIG.emailKey?" by email through Web3Forms":""}${CONFIG.sheetUrl?(CONFIG.emailKey?" and":"")+" saved in our enquiry list on Google Sheets":""}. WhatsApp also opens with the same message.`
   : "WhatsApp opens with your details filled in. Press send there to reach us.";
 
-// Emails the enquiry to the owner; resolves to true only when the service confirms it
-async function emailEnquiry(){
-  const reach=$("reach").value.trim();
-  const data={access_key:CONFIG.emailKey,subject:`${$("type").value} from ${$("name").value}`,from_name:"Chocora website",
-    name:$("name").value,contact:reach,enquiry:$("type").value,quantity:$("qty").value||"Not given",message:$("msg").value.trim()||"Not given",botcheck:$("botcheck").checked};
-  if(/^\S+@\S+\.\S+$/.test(reach)) data.email=reach;   // lets the owner just press Reply
+// Sends the enquiry to one service; resolves to true only when that service confirms it
+async function post(url,type,data){
   try{
-    const res=await fetch("https://api.web3forms.com/submit",{method:"POST",keepalive:true,
-      headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(data)});
+    const res=await fetch(url,{method:"POST",keepalive:true,headers:{"Content-Type":type,Accept:"application/json"},body:JSON.stringify(data)});
     return res.ok && (await res.json()).success===true;
   }catch{return false}
+}
+// Emails the enquiry to the owner and adds it as a row in the Google Sheet
+function sendEnquiry(){
+  const reach=$("reach").value.trim(), jobs=[];
+  const data={name:$("name").value,contact:reach,enquiry:$("type").value,quantity:$("qty").value,message:$("msg").value.trim(),botcheck:$("botcheck").checked};
+  if(CONFIG.emailKey){
+    const mail={access_key:CONFIG.emailKey,subject:`${data.enquiry} from ${data.name}`,from_name:"Chocora website",
+      ...data,quantity:data.quantity||"Not given",message:data.message||"Not given"};
+    if(/^\S+@\S+\.\S+$/.test(reach)) mail.email=reach;   // lets the owner just press Reply
+    jobs.push(post("https://api.web3forms.com/submit","application/json",mail));
+  }
+  if(CONFIG.sheetUrl) jobs.push(post(CONFIG.sheetUrl,"text/plain",data));   // Google only accepts plain text from another site
+  return jobs.length?Promise.all(jobs).then(done=>done.includes(true)):null;
 }
 $("form").onsubmit=async e=>{
   e.preventDefault();
@@ -369,15 +378,15 @@ $("form").onsubmit=async e=>{
   $("text").textContent=t;
   $("wa").href=`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(t)}`;
   $("result").style.display="block";
-  const emailing=CONFIG.emailKey?emailEnquiry():null;
+  const sending=sendEnquiry();
   window.open($("wa").href,"_blank","noopener");   // must happen during the click or browsers block it
-  if(!emailing){ $("status").textContent="Almost done. Press send in WhatsApp to reach us."; return; }
+  if(!sending){ $("status").textContent="Almost done. Press send in WhatsApp to reach us."; return; }
   $("send").disabled=true; $("send").textContent="Sending..."; $("status").textContent="Sending your enquiry...";
-  const sent=await emailing;
+  const sent=await sending;
   $("send").disabled=false; $("send").textContent="Send enquiry";
   $("status").textContent=sent
-    ? "Thank you! We have received your enquiry by email. For a quicker reply, press send in WhatsApp too."
-    : "We could not email your enquiry. Please press send in WhatsApp so it reaches us.";
+    ? "Thank you! We have received your enquiry. For a quicker reply, press send in WhatsApp too."
+    : "We could not send your enquiry. Please press send in WhatsApp so it reaches us.";
   if(sent) $("form").reset();
 };
 $("copy").onclick=async()=>{
